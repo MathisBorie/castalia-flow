@@ -12,7 +12,10 @@
 
 ---
 
-## Les rivières, de maintenant à 5 jours (les animations suivantes sont recalculées tous les jours)
+les animations suivantes sont recalculées tous les jours.
+
+
+## Les rivières, de maintenant à 5 jours
 
 <p align="center">
   <a href="https://castaliaflow.com"><img src="vignettes/carte.svg" alt="Carte des rivières suivies : le débit prévu de maintenant à 5 jours, rangé parmi les débits habituels de chaque rivière" width="560"></a>
