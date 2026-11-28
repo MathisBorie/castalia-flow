@@ -57,7 +57,7 @@ Débits : Hub'Eau (Licence Ouverte). Météo : ECMWF (CC BY 4.0). Bassins versan
 
 ## Avant Castalia Flow
 
-Castalia Flow est né d'un projet d'étudiant mené en 2026 sur une seule rivière, La Bonne : **River Lab**, un site où l'on entraînait soi-même son modèle de prévision dans le navigateur. Ce premier travail (juin – juillet 2026) n'est plus suivi ; le service d'aujourd'hui a été entièrement refait depuis.
+Castalia Flow est la suite de mon premier projet sur la prévision hydraulique : **River Lab**, un site où l'on entraînait soi-même son modèle de prévision dans le navigateur. Ce premier travail n'est plus suivi, est de bien moins bonne qualité, mais le code du projet et les notebooks de recherche sont en libre accès, contrairement à Castalia Flow.
 
 | | |
 |---|---|
