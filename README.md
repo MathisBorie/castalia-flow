@@ -63,6 +63,7 @@ Castalia Flow est né d'un projet d'étudiant mené en 2026 sur une seule riviè
 |---|---|
 | [`archives/river_lab`](archives/river_lab) | le code, les carnets et les données de River Lab |
 | [`docs`](docs) | le site River Lab, toujours en ligne : [mathisborie.github.io/river_level](https://mathisborie.github.io/river_level/) |
+| [`river_project`](river_project) | les débuts de Castalia Flow : données, bassins versants, premiers modèles d'une station |
 | [`recherche`](recherche/les_51_scenarios.md) | que valent les 51 scénarios de l'ECMWF à 7 jours ? |
 
 ---
