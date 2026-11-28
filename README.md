@@ -5,7 +5,7 @@
 <h1 align="center">Castalia Flow</h1>
 
 <p align="center">
-  <b>Le débit de 1 500 rivières françaises, prévu 5 jours à l'avance, avec sa marge d'erreur.</b><br>
+  <b>Le débit des rivières françaises sur 1 524 stations, prévu 5 jours à l'avance, avec sa marge d'erreur.</b><br>
   <a href="https://castaliaflow.com">castaliaflow.com</a> ·
   <a href="mailto:mathis.borie@castaliaflow.com">contact</a>
 </p>
@@ -33,7 +33,7 @@ Chaque point est une rivière. Sa couleur range le débit prévu parmi ceux des 
 | | |
 |---|---|
 | **Quoi** | le débit des rivières (m³/s), heure par heure, jusqu'à 5 jours |
-| **Où** | 1 500 stations en France métropolitaine, rivières non barrées |
+| **Où** | 1 524 stations en France métropolitaine, rivières non barrées |
 | **Quand** | nouvelle prévision 4 fois par jour |
 | **Avec quelle confiance** | une fourchette « 1 chance sur 2 » et une fourchette « 95 chances sur 100 » |
 | **Pour qui** | kayak et sports d'eau vive, pêche, gestionnaires de rivières, collectivités, assureurs |
