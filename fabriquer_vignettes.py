@@ -4,8 +4,10 @@
 
 GitHub n'exécute aucun programme dans un README : les images s'animent seules (SVG animé), comme si on touchait le site.
 carte.svg : le niveau prévu de toutes les stations, en halos comme la carte du site dézoomée (une cloche de Gauss par station,
-couleur moyenne pondérée par les cloches, opacité selon leur somme, coupés à la France, à moitié transparents sur le fond
-OpenStreetMap) ; le curseur passe de maintenant à 5 jours (2 s par jour) ; sans animation, l'image montre « dans 3 jours ».
+valeur moyenne pondérée par les cloches, opacité selon leur somme, coupés à la France, à moitié transparents sur le fond
+OpenStreetMap). Heure par heure de maintenant à 5 jours (2 s par jour), comme le curseur du site : les valeurs exactes toutes
+les 8 h, une droite entre deux. Pour cela chaque échéance est une image en gris (le gris = la valeur), les images passent de
+l'une à l'autre en fondu (= la droite entre deux valeurs) et la couleur n'est mise qu'après (filtre). Sans animation : « dans 3 jours ».
 Le fond (vignettes/fond_carte.jpg) est fait une fois pour toutes : tuiles OpenStreetMap au zoom 7, cadre et projection de la carte.
 durance.svg : la prévision de la Durance à La Clapière, qui passe d'elle-même par les trois vues du site
 (Scénarios, Intervalles, Répartition, 3 s chacune), reliée au débit mesuré.
@@ -116,12 +118,8 @@ def carte(index, prevus, france, fond):
     px = lambda lon: 20 + (lon - lon0) / (lon1 - lon0) * larg
     py = lambda lat: 20 + (merc(lat1) - merc(lat)) / (merc(lat1) - merc(lat0)) * haut_carte
 
-    stations = [s for s in index["stations"] if s.get("lat") is not None]
-    exemple = next(iter(prevus.values()))
-    dates = [instant(d) for d in exemple["dates"]]
     maintenant = instant(index["construit_le"])
-    vues = [0, 24, 48, 72, 96, 120]                                    # heures après la prévision ; 72 h = dans 3 jours
-    curseur_y, x0c, x1c = 20 + haut_carte + 34, 70, l - 40
+    echeances = list(range(0, 121, 8))                                 # maintenant, puis les 15 échéances de la prévision
 
     def niveau(s, hh):
         if hh == 0:
@@ -129,45 +127,86 @@ def carte(index, prevus, france, fond):
         p = prevus.get(s["id"])
         return situer(p["debits"][hh // 8 - 1], s.get("parts_debit")) if p else None
 
+    # les stations qui ont une valeur à chaque échéance (sinon le fondu mélangerait des cartes de stations différentes)
+    stations = [s for s in index["stations"] if s.get("lat") is not None]
+    valeurs = [[niveau(s, hh) for hh in echeances] for s in stations]
+    garder = [k for k, v in enumerate(valeurs) if None not in v]
+    stations, valeurs = [stations[k] for k in garder], [valeurs[k] for k in garder]
+    depart = instant(next(iter(prevus.values()))["dates"][0]) - timedelta(hours=8)    # l'heure de la prévision
+
     # les halos : la largeur des cloches du site au zoom 6, ramenée à la largeur de l'image
     sig = HALO_SIGMA * larg / ((lon1 - lon0) / 360 * 256 * 2 ** 6) / HALO_PAS
     nx, ny, rr = math.ceil(larg / HALO_PAS), math.ceil(haut_carte / HALO_PAS), math.ceil(3 * sig)
-    centres = [((px(s["lon"]) - 20) / HALO_PAS, (py(s["lat"]) - 20) / HALO_PAS) for s in stations]
+    w, cloches = [0.0] * (nx * ny), []
+    for s in stations:
+        cx, cy = (px(s["lon"]) - 20) / HALO_PAS, (py(s["lat"]) - 20) / HALO_PAS
+        x0, y0 = round(cx), round(cy)
+        gx = [(x, math.exp(-((x - cx) ** 2) / (2 * sig * sig))) for x in range(max(0, x0 - rr), min(nx - 1, x0 + rr) + 1)]
+        c = [(y * nx + x, g * math.exp(-((y - cy) ** 2) / (2 * sig * sig)))
+             for y in range(max(0, y0 - rr), min(ny - 1, y0 + rr) + 1) for x, g in gx]
+        cloches.append(c)
+        for o, g in c:
+            w[o] += g
+    b64 = lambda octets: base64.b64encode(octets).decode()
+    cadre = f"x='20' y='20' width='{larg}' height='{haut_carte:.1f}' preserveAspectRatio='none'"
+    # l'opacité des halos (la somme des cloches), la même à toutes les échéances
+    masque = png(nx, ny, [bytearray(b for o in range(r * nx, (r + 1) * nx) for b in (255, 255, 255, round(240 * (1 - math.exp(-4 * w[o])))))
+                          for r in range(ny)])
+    # une image grise par échéance : la valeur moyenne pondérée par les cloches
+    gris = []
+    for e in range(len(echeances)):
+        v = [0.0] * (nx * ny)
+        for c, val in zip(cloches, valeurs):
+            for o, g in c:
+                v[o] += g * val[e]
+        img = png(nx, ny, [bytearray(round(255 * v[o] / w[o]) if w[o] >= 1e-3 else 0 for o in range(r * nx, (r + 1) * nx))
+                           for r in range(ny)], couleur=0)
+        gris.append(img)
+    # la couleur : le gris devient l'échelle du site (table de 101 valeurs, interpolée linéairement par le filtre)
+    table = [melange(ECHELLE_NIVEAU, i / 100) for i in range(101)]
+    canaux = "".join(f"<feFunc{c} type='table' tableValues='{' '.join(f'{t[i] / 255:.3f}' for t in table)}'/>" for i, c in enumerate("RGB"))
 
-    def halos(valeurs):
-        w, v = [0.0] * (nx * ny), [0.0] * (nx * ny)
-        for (cx, cy), val in zip(centres, valeurs):
-            if val is None:
-                continue
-            x0, y0 = round(cx), round(cy)
-            gx = [(x, math.exp(-((x - cx) ** 2) / (2 * sig * sig))) for x in range(max(0, x0 - rr), min(nx - 1, x0 + rr) + 1)]
-            for y in range(max(0, y0 - rr), min(ny - 1, y0 + rr) + 1):
-                gy = math.exp(-((y - cy) ** 2) / (2 * sig * sig))
-                for x, g in gx:
-                    o = y * nx + x
-                    w[o] += g * gy
-                    v[o] += g * gy * val
-        lignes = [bytearray(4 * nx) for _ in range(ny)]
-        for o in range(nx * ny):
-            if w[o] >= 1e-3:
-                lignes[o // nx][4 * (o % nx):4 * (o % nx) + 4] = (*melange(ECHELLE_NIVEAU, v[o] / w[o]),
-                                                                  round(240 * (1 - math.exp(-4 * w[o]))))
-        image = base64.b64encode(png(nx, ny, lignes)).decode()
-        return (f"<image href='data:image/png;base64,{image}' x='20' y='20' width='{larg}' height='{haut_carte:.1f}' "
-                f"preserveAspectRatio='none' opacity='{HALO_OPACITE}' clip-path='url(#fr)'/>")
+    # le temps : 2 s par jour, de maintenant à 120 h, puis 2 s d'arrêt sur la fin ; sans animation, 72 h
+    jour_s, pause = 2, 2
+    duree = 5 * jour_s + pause
+    t_de = lambda hh: hh / 24 * jour_s
+    pc = lambda t: 100 * t / duree
+    css = [f".a{{animation:{duree}s linear {-t_de(72):.3f}s infinite}}"]
+    images = []
+    for e, hh in enumerate(echeances):          # l'image e apparaît en fondu entre l'échéance e-1 et e, puis reste jusqu'au bout
+        if e == 0:
+            images.append(f"<image href='data:image/png;base64,{b64(gris[e])}' {cadre}/>")
+            continue
+        a, b = pc(t_de(echeances[e - 1])), pc(t_de(hh))
+        css.append(f"@keyframes f{e}{{0%,{a:.3f}%{{opacity:0}}{b:.3f}%,99.99%{{opacity:1}}100%{{opacity:0}}}}"
+                   f".f{e}{{animation-name:f{e};opacity:{1 if hh <= 72 else 0}}}")
+        images.append(f"<image class='a f{e}' href='data:image/png;base64,{b64(gris[e])}' {cadre}/>")
+    # le curseur glisse, la date change à chaque heure
+    curseur_y, x0c, x1c = 20 + haut_carte + 34, 70, l - 40
+    css.append(f"@keyframes c{{0%{{transform:translateX(0)}}{pc(t_de(120)):.3f}%,100%{{transform:translateX({x1c - x0c}px)}}}}"
+               f".c{{animation-name:c;transform:translateX({(x1c - x0c) * 72 / 120:.1f}px)}}")
+    une_h = pc(t_de(1))
+    css.append(f"@keyframes h{{0%,{une_h - .002:.3f}%{{opacity:1}}{une_h:.3f}%,100%{{opacity:0}}}}"
+               f"@keyframes hf{{0%,{pc(pause) - .012:.3f}%{{opacity:1}}{pc(pause) - .01:.3f}%,100%{{opacity:0}}}}"
+               f".h{{animation-name:h;opacity:0}}.hf{{animation-name:hf}}.h72{{opacity:1}}")
+
+    def quand(hh):
+        if hh == 0:
+            return "maintenant"
+        if hh % 24 == 0:
+            return f"dans {hh // 24} jour{'s' if hh > 24 else ''}"
+        return f"dans {hh} h" if hh < 24 else f"dans {hh // 24} j {hh % 24} h"
+
+    textes = []
+    for hh in range(121):
+        date = heure(maintenant if hh == 0 else depart + timedelta(hours=hh))
+        nom = "hf" if hh == 120 else "h"
+        textes.append(f"<text class='a h {nom} h{hh}' style='animation-delay:{(t_de(hh) - t_de(72)) % duree - duree:.3f}s' x='{l / 2}' "
+                      f"y='{curseur_y - 16:.1f}' font-size='15' font-weight='600' fill='#222' text-anchor='middle'>"
+                      f"Débit {quand(hh)} <tspan font-weight='400' fill='{DOUX}'>· {date}</tspan></text>")
 
     contour = " ".join("M" + " L".join(f"{px(lon):.1f},{py(lat):.1f}" for lon, lat in anneau) + "Z"
                        for poly in france["coordinates"] for anneau in poly)
-    groupes = []
-    for i, hh in enumerate(vues):
-        quand = "maintenant" if hh == 0 else f"dans {hh // 24} jour{'s' if hh > 24 else ''}"
-        date = heure(maintenant) if hh == 0 else heure(dates[hh // 8 - 1])
-        xc = x0c + (x1c - x0c) * hh / 120
-        groupes.append(
-            f"<g class='v v{i}'>{halos([niveau(s, hh) for s in stations])}"
-            f"<circle cx='{xc:.1f}' cy='{curseur_y:.1f}' r='8' fill='#fff' stroke='{BLEU}' stroke-width='3'/>"
-            f"<text x='{l / 2}' y='{curseur_y - 16:.1f}' font-size='15' font-weight='600' fill='#222' text-anchor='middle'>"
-            f"Débit {quand} <tspan font-weight='400' fill='{DOUX}'>· {date}</tspan></text></g>")
     reperes = "".join(f"<line x1='{x0c + (x1c - x0c) * j / 5:.1f}' x2='{x0c + (x1c - x0c) * j / 5:.1f}' y1='{curseur_y - 5:.1f}' "
                       f"y2='{curseur_y + 5:.1f}' stroke='#cfc9bd'/><text x='{x0c + (x1c - x0c) * j / 5:.1f}' y='{curseur_y + 22:.1f}' "
                       f"font-size='11' fill='{DOUX}' text-anchor='middle'>{'maint.' if j == 0 else f'J+{j}'}</text>"
@@ -178,27 +217,32 @@ def carte(index, prevus, france, fond):
                      for j, t in enumerate(["très bas", "normal", "hautes eaux", "crue"]))
     h = ly + 52
     return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {l} {h:.0f}' {POLICE}>"
-            f"{tour([2] * 6, 3)}"
+            f"<style>{''.join(css)}</style>"
             f"<defs><linearGradient id='n'>{arrets}</linearGradient>"
             f"<clipPath id='fr'><path clip-rule='evenodd' d='{contour}'/></clipPath>"
-            f"<clipPath id='cadre'><rect x='20' y='20' width='{larg}' height='{haut_carte:.1f}' rx='8'/></clipPath></defs>"
+            f"<clipPath id='cadre'><rect x='20' y='20' width='{larg}' height='{haut_carte:.1f}' rx='8'/></clipPath>"
+            f"<mask id='m' mask-type='alpha' maskUnits='userSpaceOnUse'><image href='data:image/png;base64,{b64(masque)}' {cadre}/></mask>"
+            f"<filter id='turbo' color-interpolation-filters='sRGB' x='0' y='0' width='1' height='1'>"
+            f"<feComponentTransfer>{canaux}</feComponentTransfer></filter></defs>"
             f"<rect width='{l}' height='{h:.0f}' rx='12' fill='{FOND}'/>"
-            f"<image href='data:image/jpeg;base64,{base64.b64encode(fond).decode()}' x='20' y='20' width='{larg}' "
-            f"height='{haut_carte:.1f}' preserveAspectRatio='none' clip-path='url(#cadre)'/>"
-            f"<line x1='{x0c}' x2='{x1c}' y1='{curseur_y:.1f}' y2='{curseur_y:.1f}' stroke='#cfc9bd' stroke-width='4' "
-            f"stroke-linecap='round'/>{reperes}{''.join(groupes)}"
+            f"<image href='data:image/jpeg;base64,{b64(fond)}' {cadre} clip-path='url(#cadre)'/>"
+            f"<g clip-path='url(#fr)'><g mask='url(#m)' opacity='{HALO_OPACITE}'><g filter='url(#turbo)'>{''.join(images)}</g></g></g>"
             f"<text x='{20 + larg - 4}' y='{20 + haut_carte - 5:.1f}' font-size='9' fill='#555' text-anchor='end'>© OpenStreetMap</text>"
+            f"<line x1='{x0c}' x2='{x1c}' y1='{curseur_y:.1f}' y2='{curseur_y:.1f}' stroke='#cfc9bd' stroke-width='4' "
+            f"stroke-linecap='round'/>{reperes}"
+            f"<circle class='a c' cx='{x0c}' cy='{curseur_y:.1f}' r='8' fill='#fff' stroke='{BLEU}' stroke-width='3'/>"
+            f"{''.join(textes)}"
             f"<rect x='140' y='{ly:.1f}' width='280' height='10' rx='5' fill='url(#n)'/>{bornes}"
-            f"<text x='{l / 2}' y='{h - 8:.1f}' font-size='11' fill='{DOUX}' text-anchor='middle'>{f'{len(stations):,}'.replace(',', ' ')} stations · "
-            f"le débit prévu, rangé parmi les débits des 5 dernières années · castaliaflow.com</text></svg>")
+            f"<text x='{l / 2}' y='{h - 8:.1f}' font-size='11' fill='{DOUX}' text-anchor='middle'>{f'{len(stations):,}'.replace(',', ' ')} "
+            f"stations · le débit prévu, rangé parmi les débits des 5 dernières années · castaliaflow.com</text></svg>")
 
 
 # ---------------------------------------------------------------------------------------------------------------- la Durance
-def png(largeur, hauteur, pixels):
-    """PNG RGBA à partir d'une liste de lignes d'octets (sans bibliothèque)."""
+def png(largeur, hauteur, pixels, couleur=6):
+    """PNG à partir d'une liste de lignes d'octets (sans bibliothèque) : RGBA (couleur=6) ou gris (couleur=0)."""
     brut = b"".join(b"\x00" + bytes(ligne) for ligne in pixels)
     bloc = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-    return (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", largeur, hauteur, 8, 6, 0, 0, 0))
+    return (b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", struct.pack(">IIBBBBB", largeur, hauteur, 8, couleur, 0, 0, 0))
             + bloc(b"IDAT", zlib.compress(brut, 9)) + bloc(b"IEND", b""))
 
 
