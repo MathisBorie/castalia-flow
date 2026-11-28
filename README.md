@@ -18,7 +18,7 @@
   <a href="https://castaliaflow.com"><img src="vignettes/carte.svg" alt="Carte des rivières suivies : le débit prévu de maintenant à 5 jours, rangé parmi les débits habituels de chaque rivière" width="560"></a>
 </p>
 
-Chaque point est une rivière. Sa couleur range le débit prévu parmi ceux des 5 dernières années sur cette rivière, du brun (très bas) au rouge (crue). Le curseur passe de maintenant à 5 jours.
+Chaque station colore la carte autour d'elle. La couleur range le débit prévu parmi ceux des 5 dernières années à cet endroit, du bleu (très bas) au rouge (crue). Le curseur passe de maintenant à 5 jours.
 
 ## La Durance, les 5 prochains jours
 

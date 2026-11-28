@@ -3,8 +3,10 @@
     python fabriquer_vignettes.py [dossier_de_sortie]
 
 GitHub n'exécute aucun programme dans un README : les images s'animent seules (SVG animé), comme si on touchait le site.
-carte.svg : le niveau prévu de toutes les rivières, le curseur passe de maintenant à 5 jours (2 s par jour) ;
-sans animation, l'image montre « dans 3 jours ».
+carte.svg : le niveau prévu de toutes les stations, en halos comme la carte du site dézoomée (une cloche de Gauss par station,
+couleur moyenne pondérée par les cloches, opacité selon leur somme, coupés à la France, à moitié transparents sur le fond
+OpenStreetMap) ; le curseur passe de maintenant à 5 jours (2 s par jour) ; sans animation, l'image montre « dans 3 jours ».
+Le fond (vignettes/fond_carte.jpg) est fait une fois pour toutes : tuiles OpenStreetMap au zoom 7, cadre et projection de la carte.
 durance.svg : la prévision de la Durance à La Clapière, qui passe d'elle-même par les trois vues du site
 (Scénarios, Intervalles, Répartition, 3 s chacune), reliée au débit mesuré.
 Mêmes couleurs, mêmes échelles et même calcul de la répartition que le site (index.html, station.html).
@@ -30,8 +32,9 @@ FOND, TRAIT, DOUX, BLEU = "#fbfaf7", "#eee8de", "#8a857c", "#2a78d6"
 JOURS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
 
 # le niveau, comme la carte du site : part du temps où la rivière coule moins, échelle continue
-ECHELLE_NIVEAU = [(0, "#6b5537"), (0.10, "#a8977d"), (0.25, "#cfc9bd"), (0.50, "#9cc8ea"), (0.75, "#2c6db3"), (0.90, "#f08a24"),
-                  (0.99, "#c62d1f"), (1, "#7a1010")]
+ECHELLE_NIVEAU = [(0, "#4b4ac8"), (0.10, "#3490f8"), (0.25, "#27d7c3"), (0.50, "#6ffe67"), (0.75, "#ebd22e"),   # Turbo
+                  (0.90, "#ff791c"), (0.99, "#c52a0b"), (1, "#940c00")]
+HALO_SIGMA, HALO_PAS, HALO_OPACITE = 5.5, 2, 0.5      # comme le site : largeur des cloches au zoom 6 (px), pas de calcul, transparence
 SANS_NIVEAU = "#7a8591"
 PARTS = [0, .01, .05, .10, .25, .40, .50, .60, .75, .90, .95, .99, 1]
 # la répartition, comme la page d'une station : blanc → bleu ciel → bleu → bleu marine
@@ -104,14 +107,14 @@ def tour(durees, debut):
 
 
 # ------------------------------------------------------------------------------------------------------------------ la carte
-def carte(index, prevus):
-    l, h = 560, 640
+def carte(index, prevus, france, fond):
+    l = 560
     lon0, lon1, lat0, lat1 = -5.3, 9.8, 41.25, 51.15
     merc = lambda lat: math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))   # comme la carte du site (Mercator)
-    haut_carte = (l - 40) * (merc(lat1) - merc(lat0)) / math.radians(lon1 - lon0)
-
-    def xy(s):
-        return 20 + (s["lon"] - lon0) / (lon1 - lon0) * (l - 40), 20 + (merc(lat1) - merc(s["lat"])) / (merc(lat1) - merc(lat0)) * haut_carte
+    larg = l - 40
+    haut_carte = larg * (merc(lat1) - merc(lat0)) / math.radians(lon1 - lon0)
+    px = lambda lon: 20 + (lon - lon0) / (lon1 - lon0) * larg
+    py = lambda lat: 20 + (merc(lat1) - merc(lat)) / (merc(lat1) - merc(lat0)) * haut_carte
 
     stations = [s for s in index["stations"] if s.get("lat") is not None]
     exemple = next(iter(prevus.values()))
@@ -126,35 +129,67 @@ def carte(index, prevus):
         p = prevus.get(s["id"])
         return situer(p["debits"][hh // 8 - 1], s.get("parts_debit")) if p else None
 
+    # les halos : la largeur des cloches du site au zoom 6, ramenée à la largeur de l'image
+    sig = HALO_SIGMA * larg / ((lon1 - lon0) / 360 * 256 * 2 ** 6) / HALO_PAS
+    nx, ny, rr = math.ceil(larg / HALO_PAS), math.ceil(haut_carte / HALO_PAS), math.ceil(3 * sig)
+    centres = [((px(s["lon"]) - 20) / HALO_PAS, (py(s["lat"]) - 20) / HALO_PAS) for s in stations]
+
+    def halos(valeurs):
+        w, v = [0.0] * (nx * ny), [0.0] * (nx * ny)
+        for (cx, cy), val in zip(centres, valeurs):
+            if val is None:
+                continue
+            x0, y0 = round(cx), round(cy)
+            gx = [(x, math.exp(-((x - cx) ** 2) / (2 * sig * sig))) for x in range(max(0, x0 - rr), min(nx - 1, x0 + rr) + 1)]
+            for y in range(max(0, y0 - rr), min(ny - 1, y0 + rr) + 1):
+                gy = math.exp(-((y - cy) ** 2) / (2 * sig * sig))
+                for x, g in gx:
+                    o = y * nx + x
+                    w[o] += g * gy
+                    v[o] += g * gy * val
+        lignes = [bytearray(4 * nx) for _ in range(ny)]
+        for o in range(nx * ny):
+            if w[o] >= 1e-3:
+                lignes[o // nx][4 * (o % nx):4 * (o % nx) + 4] = (*melange(ECHELLE_NIVEAU, v[o] / w[o]),
+                                                                  round(240 * (1 - math.exp(-4 * w[o]))))
+        image = base64.b64encode(png(nx, ny, lignes)).decode()
+        return (f"<image href='data:image/png;base64,{image}' x='20' y='20' width='{larg}' height='{haut_carte:.1f}' "
+                f"preserveAspectRatio='none' opacity='{HALO_OPACITE}' clip-path='url(#fr)'/>")
+
+    contour = " ".join("M" + " L".join(f"{px(lon):.1f},{py(lat):.1f}" for lon, lat in anneau) + "Z"
+                       for poly in france["coordinates"] for anneau in poly)
     groupes = []
     for i, hh in enumerate(vues):
-        points = "".join(f"<circle cx='{x:.1f}' cy='{y:.1f}' r='3.4' fill='{couleur_niveau(niveau(s, hh))}' stroke='#fff' "
-                         f"stroke-width='.6'/>" for s in stations for x, y in [xy(s)])
         quand = "maintenant" if hh == 0 else f"dans {hh // 24} jour{'s' if hh > 24 else ''}"
         date = heure(maintenant) if hh == 0 else heure(dates[hh // 8 - 1])
         xc = x0c + (x1c - x0c) * hh / 120
         groupes.append(
-            f"<g class='v v{i}'>{points}"
-            f"<circle cx='{xc:.1f}' cy='{curseur_y}' r='8' fill='#fff' stroke='{BLEU}' stroke-width='3'/>"
-            f"<text x='{l / 2}' y='{curseur_y - 16}' font-size='15' font-weight='600' fill='#222' text-anchor='middle'>"
+            f"<g class='v v{i}'>{halos([niveau(s, hh) for s in stations])}"
+            f"<circle cx='{xc:.1f}' cy='{curseur_y:.1f}' r='8' fill='#fff' stroke='{BLEU}' stroke-width='3'/>"
+            f"<text x='{l / 2}' y='{curseur_y - 16:.1f}' font-size='15' font-weight='600' fill='#222' text-anchor='middle'>"
             f"Débit {quand} <tspan font-weight='400' fill='{DOUX}'>· {date}</tspan></text></g>")
-    reperes = "".join(f"<line x1='{x0c + (x1c - x0c) * j / 5:.1f}' x2='{x0c + (x1c - x0c) * j / 5:.1f}' y1='{curseur_y - 5}' "
-                      f"y2='{curseur_y + 5}' stroke='#cfc9bd'/><text x='{x0c + (x1c - x0c) * j / 5:.1f}' y='{curseur_y + 22}' "
+    reperes = "".join(f"<line x1='{x0c + (x1c - x0c) * j / 5:.1f}' x2='{x0c + (x1c - x0c) * j / 5:.1f}' y1='{curseur_y - 5:.1f}' "
+                      f"y2='{curseur_y + 5:.1f}' stroke='#cfc9bd'/><text x='{x0c + (x1c - x0c) * j / 5:.1f}' y='{curseur_y + 22:.1f}' "
                       f"font-size='11' fill='{DOUX}' text-anchor='middle'>{'maint.' if j == 0 else f'J+{j}'}</text>"
                       for j in range(6))
     arrets = "".join(f"<stop offset='{i / (len(ECHELLE_NIVEAU) - 1):.3f}' stop-color='{c}'/>" for i, (_, c) in enumerate(ECHELLE_NIVEAU))
     ly = curseur_y + 50
-    bornes = "".join(f"<text x='{140 + 280 * j / 3:.0f}' y='{ly + 24}' font-size='11' fill='{DOUX}' text-anchor='middle'>{t}</text>"
+    bornes = "".join(f"<text x='{140 + 280 * j / 3:.0f}' y='{ly + 24:.1f}' font-size='11' fill='{DOUX}' text-anchor='middle'>{t}</text>"
                      for j, t in enumerate(["très bas", "normal", "hautes eaux", "crue"]))
     h = ly + 52
-    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {l} {h}' {POLICE}>"
+    return (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {l} {h:.0f}' {POLICE}>"
             f"{tour([2] * 6, 3)}"
-            f"<defs><linearGradient id='n'>{arrets}</linearGradient></defs>"
-            f"<rect width='{l}' height='{h}' rx='12' fill='{FOND}'/>"
-            f"<line x1='{x0c}' x2='{x1c}' y1='{curseur_y}' y2='{curseur_y}' stroke='#cfc9bd' stroke-width='4' "
+            f"<defs><linearGradient id='n'>{arrets}</linearGradient>"
+            f"<clipPath id='fr'><path clip-rule='evenodd' d='{contour}'/></clipPath>"
+            f"<clipPath id='cadre'><rect x='20' y='20' width='{larg}' height='{haut_carte:.1f}' rx='8'/></clipPath></defs>"
+            f"<rect width='{l}' height='{h:.0f}' rx='12' fill='{FOND}'/>"
+            f"<image href='data:image/jpeg;base64,{base64.b64encode(fond).decode()}' x='20' y='20' width='{larg}' "
+            f"height='{haut_carte:.1f}' preserveAspectRatio='none' clip-path='url(#cadre)'/>"
+            f"<line x1='{x0c}' x2='{x1c}' y1='{curseur_y:.1f}' y2='{curseur_y:.1f}' stroke='#cfc9bd' stroke-width='4' "
             f"stroke-linecap='round'/>{reperes}{''.join(groupes)}"
-            f"<rect x='140' y='{ly}' width='280' height='10' rx='5' fill='url(#n)'/>{bornes}"
-            f"<text x='{l / 2}' y='{h - 8}' font-size='11' fill='{DOUX}' text-anchor='middle'>{len(stations)} rivières · "
+            f"<text x='{20 + larg - 4}' y='{20 + haut_carte - 5:.1f}' font-size='9' fill='#555' text-anchor='end'>© OpenStreetMap</text>"
+            f"<rect x='140' y='{ly:.1f}' width='280' height='10' rx='5' fill='url(#n)'/>{bornes}"
+            f"<text x='{l / 2}' y='{h - 8:.1f}' font-size='11' fill='{DOUX}' text-anchor='middle'>{f'{len(stations):,}'.replace(',', ' ')} stations · "
             f"le débit prévu, rangé parmi les débits des 5 dernières années · castaliaflow.com</text></svg>")
 
 
@@ -285,7 +320,8 @@ if __name__ == "__main__":
     SORTIE.mkdir(parents=True, exist_ok=True)
     index = lire("donnees/stations.json")
     prevus = {p["station"]: p for p in lire("api/forecasts?model=lstm-lora")}
-    (SORTIE / "carte.svg").write_text(carte(index, prevus), encoding="utf-8")
+    fond = (Path(__file__).parent / "vignettes" / "fond_carte.jpg").read_bytes()
+    (SORTIE / "carte.svg").write_text(carte(index, prevus, lire("assets/france.json"), fond), encoding="utf-8")
     (SORTIE / "durance.svg").write_text(durance(lire(f"donnees/stations/{DURANCE}.json"), lire(f"api/stations/{DURANCE}/forecast"),
                                                 lire(f"api/stations/{DURANCE}/trajectories"),
                                                 lire(f"donnees/debits/{DURANCE}.json")), encoding="utf-8")
