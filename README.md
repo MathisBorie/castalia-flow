@@ -1,98 +1,70 @@
-# river_level
+<p align="center">
+  <a href="https://castaliaflow.com"><img src="https://castaliaflow.com/assets/logo.svg" alt="Castalia Flow" height="72"></a>
+</p>
 
-Ce projet a pour objectif de prédire le niveau d'eau des rivières. Un projet qui lie mes études en mathématiques/science de la donnée et ma pratique de kayakiste de rivière à très bon niveau.
+<h1 align="center">Castalia Flow</h1>
 
+<p align="center">
+  <b>Le débit de 1 500 rivières françaises, prévu 5 jours à l'avance, avec sa marge d'erreur.</b><br>
+  <a href="https://castaliaflow.com">castaliaflow.com</a> ·
+  <a href="mailto:mathis.borie@castaliaflow.com">contact</a>
+</p>
 
+---
 
-Nous allons, au moins pour l'instant, nous intéresser aux rivières à débit naturel, c'est à dire celles qui ne sont pas régulées par des barrages ou autres aménagements.
+## Les rivières, de maintenant à 5 jours
 
-Et dans un premier temps, nous prendrons comme premier cas d'étude la rivière "La Bonne" dans le département de l'Isère (38).
+<p align="center">
+  <a href="https://castaliaflow.com"><img src="vignettes/carte.svg" alt="Carte des rivières suivies : le débit prévu de maintenant à 5 jours, rangé parmi les débits habituels de chaque rivière" width="560"></a>
+</p>
 
-Nous allons tenter de construire des modèles mathématiques prenant en compte des données météorologiques (pluie, température, etc.), des données hydrologiques (débit) ainsi que la date pour prédire le niveau d'eau de la rivière sur les prochains jours (typiquement 15 jours qui la durée de la prévision météo).
+Chaque point est une rivière. Sa couleur range le débit prévu parmi ceux des 5 dernières années sur cette rivière, du brun (très bas) au rouge (crue). Le curseur passe de maintenant à 5 jours.
 
-# Les données
+## La Durance, les 5 prochains jours
 
-## Les données hydrologiques
+<p align="center">
+  <a href="https://castaliaflow.com"><img src="vignettes/durance.svg" alt="Prévision du débit de la Durance à La Clapière, reliée au débit mesuré" width="720"></a>
+</p>
 
+*Ces images se refont toutes seules à chaque nouvelle prévision. Toutes les prévisions sont sur [castaliaflow.com](https://castaliaflow.com).*
 
-https://hydro.eaufrance.fr met a disposition les niveaux d'eau d'un très grand nombre de rivière.
+## Le service
 
-![Niveau d'eau de la rivière](figure\niveau.png)
+| | |
+|---|---|
+| **Quoi** | le débit des rivières (m³/s), heure par heure, jusqu'à 5 jours |
+| **Où** | 1 500 stations en France métropolitaine, rivières non barrées |
+| **Quand** | nouvelle prévision 4 fois par jour |
+| **Avec quelle confiance** | une fourchette « 1 chance sur 2 » et une fourchette « 95 chances sur 100 » |
+| **Pour qui** | kayak et sports d'eau vive, pêche, gestionnaires de rivières, collectivités, assureurs |
+| **Comment** | le site en libre accès ; une API pour brancher les prévisions sur vos outils (accès sur demande) |
 
-## Données météorologiques
+## Ce que valent les prévisions
 
+Notes médianes sur les rivières suivies, calculées sur des jours que le service n'a jamais vus, avec les prévisions météo telles qu'elles étaient publiées ce jour-là. Le détail rivière par rivière est sur le site.
 
-https://archive-api.open-meteo.com/v1/archive et https://api.open-meteo.com/v1/forecast mettent à disposition des données météorologiques historiques et prévisionnelles.
+| | J+1 | J+2 | J+3 | J+4 | J+5 |
+|---|---|---|---|---|---|
+| **NSE** (1 = parfait) | 0,94 | 0,87 | 0,83 | 0,80 | 0,77 |
+| **POD** (crues vues) | 0,95 | 0,90 | 0,88 | 0,85 | 0,84 |
+| **1 − FAR** (alertes justes) | 0,91 | 0,83 | 0,80 | 0,77 | 0,73 |
+| **Bande « 1 chance sur 2 »** : débits dedans (visé 50 %) | 48 % | 47 % | 47 % | 47 % | 48 % |
+| **Bande « 95 chances sur 100 »** : débits dedans (visé 95 %) | 92 % | 92 % | 92 % | 92 % | 92 % |
 
+## Sources
 
-![Niveau d'eau de la rivière](figure\meteo.png)
+Débits : Hub'Eau (Licence Ouverte). Météo : ECMWF (CC BY 4.0). Bassins versants : HydroSHEDS / BasinATLAS (CC BY 4.0).
 
-## La date
+## Avant Castalia Flow
 
-Nous allons encoder la date de manière cyclique pour que le modèle puisse comprendre la saisonnalité des données (ex: éviter la discontinuité entre le 31/12 et le 1/01).
+Castalia Flow est né d'un projet d'étudiant mené en 2026 sur une seule rivière, La Bonne : **River Lab**, un site où l'on entraînait soi-même son modèle de prévision dans le navigateur. Ce premier travail (juin – juillet 2026) n'est plus suivi ; le service d'aujourd'hui a été entièrement refait depuis.
 
+| | |
+|---|---|
+| [`archives/river_lab`](archives/river_lab) | le code, les carnets et les données de River Lab |
+| [`docs`](docs) | le site River Lab, toujours en ligne : [mathisborie.github.io/river_level](https://mathisborie.github.io/river_level/) |
+| [`recherche`](recherche/les_51_scenarios.md) | que valent les 51 scénarios de l'ECMWF à 7 jours ? |
 
-![Niveau d'eau de la rivière](figure\date.png)
+---
 
-
-
-# Les premiers modèles
-
-Tout d'abord les données d'eau heures par heures ne sont gardées que pour les 30 derniers jours, Ce qui est insuffisant pour entraîner un modèle de machine learning. Nous allons donc nous intéresser aux données journalières, qui elles sont conservées depuis plusieurs dizaines d'années (dépandant des rivières).
-
-Nos premiers modèles prennent donc en entrée les données météorologiques et hydroliques des 20 derniers jours pour prédire le niveau d'eau de la rivière sur les 15 prochains jours.
-
-ce qui donne un problème de régression multivariée avec 67 variables d'entrée et 16 variables de sortie (jour J et les 15 jours suivants).
-Le résultat des différents modeles est évalué avec le coefficient de détermination R² donné jour par jour.
-
-
-## Premiers résultats
-
-un exemple de prédiction sur 15 jours avec le modèle de réseau de neurones est donné ci-dessous :
-
-![Niveau d'eau de la rivière](figure\visualisation1.png)
-
-Les performances des différents modèles sont données ci-dessous :
-
-![Niveau d'eau de la rivière](figure\resultats_premiers_modeles.png)
-
-C'est premiers résultats sont déjà satisfaisants (Les modèles polynomiaux était assez mauvais donc je ne les ai pas mis sur le graphique).
-J'ai toutefois l'impression d'avoir heurté un plafond de performance. Je vais donc maintenant essayer d'augmenter et d'améliorer les variables d'entrées.
-
-PS : J'ai pour l'instant choisi les hyperparamètres des modèles sur les données test pour aller plus vite mais pour les modèles finaux je ferai un vrai split train/test/validation voir de la cross-validation.
-
-
-# Améliorer les entrées : utiliser plusieurs points météo
-
-Jusqu'ici je prenais la météo en **un seul point**. Mais le débit d'une rivière ne dépend pas d'un point : il dépend de la pluie et de la neige tombées sur **tout le bassin versant en amont**. Il faut donc plusieurs points météo, répartis sur le bassin.
-
-Le problème : on ne peut pas tout prendre. Chaque point ajoute des dizaines de variables (donc de la dimension et du sur-apprentissage) et surtout **coûte des requêtes à l'API** Open-Meteo (qui facture par point × par jour). La question devient donc : **quels points choisir ?**
-
-## Une première idée : l'algorithme génétique
-
-Ma première approche a été un **algorithme génétique** (DEAP) : on part de configurations de points au hasard, on les fait « évoluer » (croisements, mutations), et on juge chaque configuration en entraînant un petit modèle Ridge et en regardant son R². Ça marche, mais c'est **lourd** : il faut télécharger la météo de beaucoup de points sur plusieurs années, puis entraîner des milliers de modèles — long, et on se heurte vite aux limites de l'API.
-
-## La méthode retenue : une sélection en deux temps
-
-L'idée qui marche vraiment est d'utiliser **d'abord les informations gratuites**, puis de ne payer l'API que sur les survivants.
-
-**Étape 1 — gratuite (altitude + couverture + zones).** Sur une grille dense de points candidats, je récupère leur **altitude** (endpoint dédié, sans coût météo) et je sélectionne ~30 points par un algorithme **glouton** qui maximise une fonction combinant : la couverture spatiale du bassin, l'altitude (c'est en haut qu'il y a la neige et la pluie orographique) et l'équilibre entre les différentes zones hydrographiques. Cette fonction est *sous-modulaire*, ce qui garantit que le glouton atteint au moins 63 % de l'optimum — mieux et bien plus vite qu'un algorithme génétique.
-
-**Étape 2 — API légère (corrélation pluie→débit + neige).** Seulement sur ces ~30 points, je télécharge un peu de météo (2 ans) et je garde les ~5 meilleurs selon leur **corrélation décalée pluie→débit** (au passage, le décalage optimal donne le *temps de réponse du bassin*) et leur **stock de neige**, tout en gardant des points bien répartis.
-
-![Sélection des points météo en deux temps](figure/selection_deux_temps.png)
-
-*Sur La Bonne : les 120 candidats (gris), les 30 présélectionnés sur l'altitude et la couverture (colorés par altitude), et les 5 points finaux retenus (étoiles rouges), de la source jusqu'à la station.*
-
-Le détail mathématique (formules, garantie du glouton) est dans [`docs/selection_points.md`](docs/selection_points.md).
-
-# Le résultat
-
-Le modèle final (Gradient Boosting) prédit le débit des 15 prochains jours, avec en plus une **estimation de l'incertitude** : un petit réseau apprend la variance des erreurs, ce qui donne des **intervalles de confiance** (50 / 95 / 99 %) autour de la prévision.
-
-![Prévision vs réalité avec intervalles de confiance](figure/prevision_exemple.png)
-
-*Un exemple sur le passé (backtest) : la prévision (bleu) suit la réalité (rouge) sur 15 jours, et les bandes bleues donnent la marge d'incertitude.*
-
-Tout ceci est utilisable via une **interface web** : on choisit une rivière sur une carte, un bouton « Analyser » lance toute la chaîne (sélection des points → téléchargement → entraînement), et on visualise ensuite les prévisions et leur fiabilité. Les réglages techniques (paramètres, entraînement des modèles, quotas API) sont regroupés dans un panneau séparé pour rester utilisable par tout le monde.
-
+<sub>© 2026 Castalia Flow — Mathis Borie. Tous droits réservés. Le code et les méthodes du service ne sont pas publics.</sub>

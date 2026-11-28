@@ -1,0 +1,28 @@
+# Refait les deux images du README après chaque prévision (4 fois par jour), avec les données publiques du site.
+# Aucun secret : seul le jeton automatique de GitHub sert à enregistrer les images.
+name: Vignettes du README
+
+on:
+  schedule:
+    - cron: "40 1,7,13,19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vignettes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python fabriquer_vignettes.py vignettes
+      - name: Enregistrer si les images ont changé
+        run: |
+          git add vignettes
+          git diff --cached --quiet && exit 0
+          git -c user.name="castalia-flow" -c user.email="actions@users.noreply.github.com" \
+            commit -m "Vignettes du $(date -u +'%d/%m %Hh')"
+          git push
