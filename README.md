@@ -26,7 +26,7 @@ Chaque station colore la carte autour d'elle. La couleur range le débit prévu 
 ## La Durance, les 5 prochains jours
 
 <p align="center">
-  <a href="https://castaliaflow.com"><img src="vignettes/durance.svg" alt="Prévision du débit de la Durance à La Clapière, reliée au débit mesuré" width="720"></a>
+  <a href="https://castaliaflow.com"><img src="vignettes/durance.svg" alt="Prévision du débit de la Durance avec ses intervalles, reliée au débit mesuré" width="720"></a>
 </p>
 
 *Ces images se refont toutes seules à chaque nouvelle prévision. Toutes les prévisions sont sur [castaliaflow.com](https://castaliaflow.com).*
